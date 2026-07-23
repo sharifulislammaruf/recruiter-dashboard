@@ -24,6 +24,7 @@ import {
   X,
   AlertTriangle,
   Loader2,
+  FileText, // 👈 ADDED
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 
@@ -43,6 +44,7 @@ interface Candidate {
   created_at: string
   summary: string
   resume_text: string
+  resume_path: string // 👈 ADDED
 }
 
 export default function CandidatesPage() {
@@ -120,6 +122,19 @@ export default function CandidatesPage() {
     )
     setFilteredCandidates(filtered)
   }
+
+  // 👈 ADDED: View CV function
+const handleViewCV = (candidate: Candidate) => {
+  if (candidate.resume_path) {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+    // Remove "candidate-resumes/" from the path if it's already included
+    const cleanPath = candidate.resume_path.replace('candidate-resumes/', '')
+    const fileUrl = `${supabaseUrl}/storage/v1/object/public/candidate-resumes/${cleanPath}`
+    window.open(fileUrl, '_blank')
+  } else {
+    alert('No CV uploaded for this candidate')
+  }
+}
 
   const handleDelete = async () => {
     if (!candidateToDelete) return
@@ -364,6 +379,16 @@ export default function CandidatesPage() {
                 >
                   <Eye className="h-3.5 w-3.5" />
                   View
+                </Button>
+                {/* 👈 ADDED: CV Button */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="flex-1 h-8 text-xs gap-1"
+                  onClick={() => handleViewCV(candidate)}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  CV
                 </Button>
                 <Button
                   variant="outline"
@@ -612,6 +637,24 @@ export default function CandidatesPage() {
                         {skill}
                       </span>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 👈 ADDED: Resume Section in Detail Modal */}
+              {selectedCandidate.resume_path && (
+                <div>
+                  <label className="text-xs font-medium text-gray-500 uppercase tracking-wider">Resume</label>
+                  <div className="mt-1">
+                    <a
+                      href={`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/candidate-resumes/${selectedCandidate.resume_path}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-sm text-[#2563eb] hover:underline"
+                    >
+                      <FileText className="h-4 w-4" />
+                      View Resume
+                    </a>
                   </div>
                 </div>
               )}
