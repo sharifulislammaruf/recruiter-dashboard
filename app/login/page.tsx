@@ -74,9 +74,8 @@ export default function LoginPage() {
               <Building2 className="h-9 w-9 text-white" />
             </div>
           </div>
-          <h1 className="text-3xl font-bold text-[#1a1a2e]">
-            Healthcare Staffing
-          </h1>
+          <h1 className="text-3xl font-bold text-[#1a1a2e]">RecruitOS</h1>
+          <p className="text-[#6b7280] text-sm mt-1.5">AI-powered recruitment platform</p>
           <p className="text-[#6b7280] text-sm mt-1.5">Sign in to your account to continue</p>
         </div>
 
@@ -236,6 +235,9 @@ export default function LoginPage() {
           <div className="flex items-center gap-2 mb-2.5">
             <div className="w-1.5 h-1.5 rounded-full bg-[#2563eb]"></div>
             <p className="text-xs font-semibold text-[#2563eb] uppercase tracking-wider">Demo Credentials</p>
+<p className="text-xs text-[#6b7280] mt-2.5 text-center">
+  Use these credentials to explore RecruitOS
+</p>
           </div>
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-sm">
             <div className="flex items-center gap-2">
@@ -297,8 +299,8 @@ export default function LoginPage() {
           
           {/* Copyright - Now clearly visible */}
           <p className="text-center text-xs text-[#6b7280] mt-4">
-            © {new Date().getFullYear()} Healthcare Staffing. All rights reserved.
-          </p>
+  © {new Date().getFullYear()} RecruitOS. All rights reserved.
+</p>
         </div>
       </div>
     </div>

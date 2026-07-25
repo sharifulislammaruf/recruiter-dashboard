@@ -152,7 +152,7 @@ export default function DashboardLayout({
               <Building2 className="h-5 w-5 text-white" />
             </div>
             {isSidebarOpen && (
-              <span className="text-lg font-bold text-gray-900">Staffing</span>
+              <span className="text-lg font-bold text-gray-900">RecruitOS</span>
             )}
           </Link>
           {isSidebarOpen && (

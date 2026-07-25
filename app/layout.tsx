@@ -8,8 +8,8 @@ import { AIAssistant } from '@/components/AIAssistant'
 const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
-  title: 'Healthcare Staffing',
-  description: 'AI-powered healthcare staffing platform',
+  title: 'RecruitOS - AI-powered recruitment platform',
+  description: 'AI-powered recruitment platform for healthcare staffing',
 }
 
 export default function RootLayout({

@@ -56,7 +56,8 @@ export default function SignUpPage() {
           <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
             Create Account
           </h1>
-          <p className="text-gray-600 mt-2">Start your healthcare staffing journey</p>
+          <h1 className="text-3xl font-bold text-[#1a1a2e]">RecruitOS</h1>
+<p className="text-[#6b7280] text-sm mt-1.5">AI-powered recruitment platform</p>
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8 border border-gray-100">
