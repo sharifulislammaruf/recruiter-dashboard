@@ -68,16 +68,19 @@ export default function LoginPage() {
     <div className="min-h-screen bg-[#f0f2f5] flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Brand */}
-        <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <div className="bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] p-3.5 rounded-2xl shadow-lg shadow-blue-500/20">
-              <Building2 className="h-9 w-9 text-white" />
-            </div>
-          </div>
-          <h1 className="text-3xl font-bold text-[#1a1a2e]">RecruitOS</h1>
-          <p className="text-[#6b7280] text-sm mt-1.5">AI-powered recruitment platform</p>
-          <p className="text-[#6b7280] text-sm mt-1.5">Sign in to your account to continue</p>
-        </div>
+<div className="text-center mb-8">
+  <div className="flex justify-center mb-4">
+    <img 
+      src="/recruitos-logo.png" 
+      alt="RecruitOS Logo" 
+      className="h-20 w-auto"
+    />
+  </div>
+  <h1 className="text-3xl font-bold text-[#1a1a2e]">
+    RecruitOS
+  </h1>
+  <p className="text-[#6b7280] text-sm mt-1.5">AI-powered recruitment platform</p>
+</div>
 
         {/* Card - Softer white with subtle shadow */}
         <div className="bg-white/90 backdrop-blur-sm rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.06)] border border-white/50 p-8">

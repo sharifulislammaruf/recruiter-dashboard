@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { Logo } from '@/components/logo'
 import { useAuth } from '@/contexts/AuthContext'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -19,7 +20,6 @@ import {
   ChevronRight,
   Menu,
   X,
-  Building2,
   User,
   MessageCircle,
 } from 'lucide-react'
@@ -147,14 +147,19 @@ export default function DashboardLayout({
       >
         {/* Logo */}
         <div className={`flex items-center h-16 px-4 border-b border-gray-200 ${isSidebarOpen ? 'justify-between' : 'justify-center'}`}>
-          <Link href="/dashboard" className="flex items-center gap-2.5">
-            <div className="bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] p-2 rounded-lg">
-              <Building2 className="h-5 w-5 text-white" />
-            </div>
-            {isSidebarOpen && (
-              <span className="text-lg font-bold text-gray-900">RecruitOS</span>
-            )}
-          </Link>
+  <Link href="/dashboard" className="flex items-center gap-2.5">
+    {/* Use your logo image */}
+    <img 
+      src="/recruitos-logo.png" 
+      alt="RecruitOS Logo" 
+      className="h-8 w-auto"
+    />
+    {isSidebarOpen && (
+      <span className="text-lg font-bold bg-gradient-to-r from-[#2563eb] to-[#1d4ed8] bg-clip-text text-transparent">
+        RecruitOS
+      </span>
+    )}
+  </Link>
           {isSidebarOpen && (
             <button
               onClick={toggleSidebar}

@@ -1,10 +1,12 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { notFound } from 'next/navigation'
+import { useAuth } from '@/contexts/AuthContext'
 import Link from 'next/link'
 import { ArrowLeft, Briefcase, MapPin, Building2, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
-
-export const dynamic = 'force-dynamic'
 
 interface Job {
   id: number
@@ -27,40 +29,37 @@ interface Job {
   created_at: string
 }
 
-async function getJob(id: string): Promise<Job | null> {
+export default function JobDetailPage() {
+  const params = useParams()
+  const { user } = useAuth()
   const supabase = createClient()
-  
-  const numericId = parseInt(id)
-  if (isNaN(numericId)) {
-    console.error('Invalid ID:', id)
-    return null
-  }
-  
-  const { data, error } = await supabase
-    .from('jobs')
-    .select('*')
-    .eq('id', numericId)
-    .single()
+  const [loading, setLoading] = useState(true)
+  const [job, setJob] = useState<Job | null>(null)
 
-  if (error) {
-    console.error('Error fetching job:', error)
-    return null
-  }
+  useEffect(() => {
+    if (params?.id) {
+      fetchJob()
+    }
+  }, [params?.id])
 
-  return data
-}
+  const fetchJob = async () => {
+    try {
+      setLoading(true)
 
-export default async function JobDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }> | { id: string }
-}) {
-  const { id } = await params
-  
-  const job = await getJob(id)
+      const { data, error } = await supabase
+        .from('jobs')
+        .select('*')
+        .eq('id', params.id)
+        .single()
 
-  if (!job) {
-    notFound()
+      if (error) throw error
+
+      setJob(data)
+    } catch (error) {
+      console.error('Error fetching job:', error)
+    } finally {
+      setLoading(false)
+    }
   }
 
   const formatDate = (date: string) => {
@@ -84,8 +83,33 @@ export default async function JobDetailPage({
     return `Up to ${formatter.format(max)}`
   }
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="flex flex-col items-center gap-3">
+          <div className="animate-spin rounded-full h-10 w-10 border-4 border-[#2563eb] border-t-transparent"></div>
+          <p className="text-sm text-gray-500">Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!job) {
+    return (
+      <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
+        <Briefcase className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 mb-2">Job Not Found</h3>
+        <p className="text-gray-500">The job you're looking for doesn't exist.</p>
+        <Link href="/dashboard/jobs">
+          <Button className="mt-4">Back to Jobs</Button>
+        </Link>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
+      {/* Back Button */}
       <Link href="/dashboard/jobs">
         <Button variant="outline" className="flex items-center gap-2">
           <ArrowLeft className="h-4 w-4" />
@@ -93,6 +117,7 @@ export default async function JobDetailPage({
         </Button>
       </Link>
 
+      {/* Job Details */}
       <div className="bg-white rounded-xl border border-gray-200 p-6">
         <div className="flex items-start justify-between">
           <div>

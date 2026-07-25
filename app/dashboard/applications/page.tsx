@@ -163,6 +163,7 @@ export default function ApplicationsPage() {
     setSelectedApp(app)
     setShowDetailModal(true)
     
+    // Check if AI summary exists
     if (app.ai_summary) {
       setAiSummary(app.ai_summary)
     } else {
@@ -228,6 +229,7 @@ export default function ApplicationsPage() {
       
       if (result.success) {
         setAiSummary(result.data)
+        // Update the application in the list with the new summary
         setApplications(applications.map(app => 
           app.id === selectedApp.id ? { ...app, ai_summary: result.data } : app
         ))
@@ -418,19 +420,18 @@ export default function ApplicationsPage() {
 
                   return (
                     <tr key={app.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                      {/* Candidate with View Button */}
+                      {/* View button + Candidate Info */}
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-3">
-                          <Link href={`/dashboard/applications/${app.id}`}>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="h-8 px-2.5 text-xs flex-shrink-0"
-                            >
-                              <Eye className="h-3.5 w-3.5 mr-1" />
-                              View
-                            </Button>
-                          </Link>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-8 px-2.5 text-xs flex-shrink-0"
+                            onClick={() => handleViewApplication(app)}
+                          >
+                            <Eye className="h-3.5 w-3.5 mr-1" />
+                            View
+                          </Button>
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] flex items-center justify-center flex-shrink-0">
                               <span className="text-white font-medium text-xs">
@@ -564,6 +565,7 @@ export default function ApplicationsPage() {
                     <p className="text-sm text-gray-600">Match Score: {selectedApp.match_score || 0}%</p>
                   </div>
                 </div>
+                {/* Match Reason */}
                 <div className="mt-3 pt-3 border-t border-blue-100">
                   <p className="text-xs text-gray-500">Match Analysis</p>
                   <p className="text-sm text-gray-700 mt-1">{getMatchReason(selectedApp)}</p>

@@ -17,6 +17,8 @@ import {
   Trash2,
   ChevronLeft,
   ChevronRight,
+  AlertTriangle,
+  Loader2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import JobForm from './components/JobForm'
@@ -52,9 +54,14 @@ export default function JobsPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [totalJobs, setTotalJobs] = useState(0)
+  const [successMessage, setSuccessMessage] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
   const itemsPerPage = 10
   const [showJobForm, setShowJobForm] = useState(false)
   const [editingJob, setEditingJob] = useState<Job | null>(null)
+  const [showDeleteModal, setShowDeleteModal] = useState(false)
+  const [jobToDelete, setJobToDelete] = useState<Job | null>(null)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
     fetchJobs()
@@ -111,23 +118,43 @@ export default function JobsPage() {
     setFilteredJobs(filtered)
   }
 
-  const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this job?')) return
+  const openDeleteModal = (job: Job) => {
+    setJobToDelete(job)
+    setShowDeleteModal(true)
+  }
 
+  const closeDeleteModal = () => {
+    setShowDeleteModal(false)
+    setJobToDelete(null)
+  }
+
+  const handleDelete = async () => {
+    if (!jobToDelete) return
+
+    setIsDeleting(true)
     try {
       const { error } = await supabase
         .from('jobs')
         .delete()
-        .eq('id', id)
+        .eq('id', jobToDelete.id)
 
       if (error) throw error
 
-      setJobs(jobs.filter(job => job.id !== id))
-      setFilteredJobs(filteredJobs.filter(job => job.id !== id))
+      setJobs(jobs.filter(j => j.id !== jobToDelete.id))
+      setFilteredJobs(filteredJobs.filter(j => j.id !== jobToDelete.id))
       setTotalJobs(totalJobs - 1)
+      
+      setSuccessMessage(`${jobToDelete.job_title} deleted successfully!`)
+      setTimeout(() => setSuccessMessage(''), 3000)
+      
+      setShowDeleteModal(false)
+      setJobToDelete(null)
     } catch (error) {
       console.error('Error deleting job:', error)
-      alert('Failed to delete job. Please try again.')
+      setErrorMessage('Failed to delete job. Please try again.')
+      setTimeout(() => setErrorMessage(''), 3000)
+    } finally {
+      setIsDeleting(false)
     }
   }
 
@@ -145,7 +172,6 @@ export default function JobsPage() {
     fetchJobs()
   }
 
-  // 👈 ADDED: Consistent status label function
   const getStatusLabel = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'open':
@@ -195,6 +221,18 @@ export default function JobsPage() {
 
   return (
     <div className="space-y-6">
+      {/* Success/Error Messages */}
+      {successMessage && (
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
+          ✅ {successMessage}
+        </div>
+      )}
+      {errorMessage && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
+          ❌ {errorMessage}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -258,7 +296,6 @@ export default function JobsPage() {
       ) : (
         <div className="space-y-4">
           {filteredJobs.map((job) => {
-            // 👈 USE THE STATUS LABEL FUNCTION
             const statusInfo = getStatusLabel(job.status)
             
             return (
@@ -272,7 +309,6 @@ export default function JobsPage() {
                       <h3 className="text-lg font-semibold text-gray-900 truncate">
                         {job.job_title}
                       </h3>
-                      {/* 👈 UPDATED STATUS DISPLAY */}
                       <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${statusInfo.color}`}>
                         {statusInfo.label}
                       </span>
@@ -336,7 +372,7 @@ export default function JobsPage() {
                       variant="outline"
                       size="sm"
                       className="h-9 px-3 text-red-500 hover:text-red-600 hover:bg-red-50 border-red-200"
-                      onClick={() => handleDelete(job.id)}
+                      onClick={() => openDeleteModal(job)}
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -386,6 +422,55 @@ export default function JobsPage() {
         onSuccess={handleFormSuccess}
         job={editingJob}
       />
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && jobToDelete && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-md">
+            <div className="p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-12 w-12 rounded-full bg-red-100 flex items-center justify-center">
+                  <AlertTriangle className="h-6 w-6 text-red-600" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">Delete Job</h3>
+                  <p className="text-sm text-gray-500">This action cannot be undone</p>
+                </div>
+              </div>
+
+              <p className="text-gray-600 mb-6">
+                Are you sure you want to delete <span className="font-semibold text-gray-900">{jobToDelete.job_title}</span>?
+                All associated applications and data will be permanently removed.
+              </p>
+
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={closeDeleteModal}
+                  disabled={isDeleting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  className="flex-1 bg-red-600 hover:bg-red-700 text-white"
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                      Deleting...
+                    </>
+                  ) : (
+                    'Yes, Delete'
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
