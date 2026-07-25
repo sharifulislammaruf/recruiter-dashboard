@@ -297,7 +297,7 @@ export default function LoginPage() {
           
           {/* Copyright - Now clearly visible */}
           <p className="text-center text-xs text-[#6b7280] mt-4">
-            © {new Date().getFullYear()} InsureHub. All rights reserved.
+            © {new Date().getFullYear()} Healthcare Staffing. All rights reserved.
           </p>
         </div>
       </div>

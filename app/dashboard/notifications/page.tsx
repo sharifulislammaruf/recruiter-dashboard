@@ -12,18 +12,18 @@ import {
   Sparkles,
   CheckCircle,
   Clock,
-  XCircle,
-  UserCheck,
-  AlertCircle,
   Eye,
   Check,
   Filter,
+  RefreshCw,
+  UserPlus,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 
 interface Notification {
   id: string
-  type: 'application' | 'interview' | 'followup' | 'status_change' | 'ai_match'
+  user_id: string
+  type: 'candidate' | 'application' | 'interview' | 'followup' | 'status_change' | 'ai_match'
   title: string
   message: string
   link: string
@@ -31,82 +31,115 @@ interface Notification {
   created_at: string
 }
 
-// Mock notifications - these would come from Supabase
-const mockNotifications: Notification[] = [
-  {
-    id: '1',
-    type: 'application',
-    title: 'New Application Received',
-    message: 'Sarah Johnson applied for Registered Nurse (ICU)',
-    link: '/dashboard/applications/1',
-    read: false,
-    created_at: new Date(Date.now() - 1000 * 60 * 5).toISOString(),
-  },
-  {
-    id: '2',
-    type: 'ai_match',
-    title: 'AI Match Alert',
-    message: 'Emily Davis is a 90% match for Medical-Surgical Registered Nurse',
-    link: '/dashboard/applications/2',
-    read: false,
-    created_at: new Date(Date.now() - 1000 * 60 * 30).toISOString(),
-  },
-  {
-    id: '3',
-    type: 'interview',
-    title: 'Interview Scheduled',
-    message: 'Interview with Michael Chen scheduled for tomorrow at 2:00 PM',
-    link: '/dashboard/interviews/1',
-    read: true,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
-  },
-  {
-    id: '4',
-    type: 'status_change',
-    title: 'Status Updated',
-    message: 'John Doe has been shortlisted for Emergency Room RN',
-    link: '/dashboard/applications/3',
-    read: true,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 5).toISOString(),
-  },
-  {
-    id: '5',
-    type: 'followup',
-    title: 'Follow-up Reminder',
-    message: 'Follow-up with Jane Smith is due tomorrow',
-    link: '/dashboard/follow-ups/1',
-    read: true,
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 24).toISOString(),
-  },
-]
-
 export default function NotificationsPage() {
   const { user } = useAuth()
+  const supabase = createClient()
   const [loading, setLoading] = useState(true)
-  const [notifications, setNotifications] = useState<Notification[]>(mockNotifications)
+  const [notifications, setNotifications] = useState<Notification[]>([])
   const [filter, setFilter] = useState<'all' | 'unread' | 'read'>('all')
   const [selectedType, setSelectedType] = useState<string>('all')
 
   useEffect(() => {
-    // In production, fetch from Supabase
-    // For now, using mock data
-    setLoading(false)
-  }, [])
+    if (user) {
+      fetchNotifications()
+    }
+  }, [user])
 
-  const handleMarkAsRead = (id: string) => {
-    setNotifications(notifications.map(notif =>
-      notif.id === id ? { ...notif, read: true } : notif
-    ))
+  // Real-time subscription for new notifications
+  useEffect(() => {
+    if (!user) return
+
+    const subscription = supabase
+      .channel('notifications-channel')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user.id}`,
+        },
+        (payload) => {
+          setNotifications(prev => [payload.new as Notification, ...prev])
+        }
+      )
+      .subscribe()
+
+    return () => {
+      subscription.unsubscribe()
+    }
+  }, [user])
+
+  const fetchNotifications = async () => {
+    if (!user) return
+
+    try {
+      setLoading(true)
+
+      const { data, error } = await supabase
+        .from('notifications')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
+        .limit(50)
+
+      if (error) throw error
+
+      setNotifications(data || [])
+    } catch (error) {
+      console.error('Error fetching notifications:', error)
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const handleMarkAllAsRead = () => {
-    setNotifications(notifications.map(notif =>
-      ({ ...notif, read: true })
-    ))
+  const handleMarkAsRead = async (id: string) => {
+    try {
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .eq('id', id)
+
+      if (error) throw error
+
+      setNotifications(notifications.map(notif =>
+        notif.id === id ? { ...notif, read: true } : notif
+      ))
+    } catch (error) {
+      console.error('Error marking as read:', error)
+    }
+  }
+
+  const handleMarkAllAsRead = async () => {
+    if (!user) return
+
+    try {
+      const unreadIds = notifications.filter(n => !n.read).map(n => n.id)
+      
+      if (unreadIds.length === 0) return
+
+      const { error } = await supabase
+        .from('notifications')
+        .update({ read: true })
+        .in('id', unreadIds)
+
+      if (error) throw error
+
+      setNotifications(notifications.map(notif =>
+        ({ ...notif, read: true })
+      ))
+    } catch (error) {
+      console.error('Error marking all as read:', error)
+    }
+  }
+
+  const handleRefresh = async () => {
+    await fetchNotifications()
   }
 
   const getTypeIcon = (type: string) => {
     switch (type) {
+      case 'candidate': return UserPlus
       case 'application': return FileText
       case 'interview': return Calendar
       case 'followup': return MessageCircle
@@ -118,16 +151,18 @@ export default function NotificationsPage() {
 
   const getTypeColor = (type: string) => {
     switch (type) {
+      case 'candidate': return 'bg-green-50 text-green-600 border-green-200'
       case 'application': return 'bg-blue-50 text-blue-600 border-blue-200'
       case 'interview': return 'bg-purple-50 text-purple-600 border-purple-200'
       case 'followup': return 'bg-orange-50 text-orange-600 border-orange-200'
-      case 'status_change': return 'bg-green-50 text-green-600 border-green-200'
+      case 'status_change': return 'bg-yellow-50 text-yellow-600 border-yellow-200'
       case 'ai_match': return 'bg-indigo-50 text-indigo-600 border-indigo-200'
       default: return 'bg-gray-50 text-gray-600 border-gray-200'
     }
   }
 
   const formatTime = (date: string) => {
+    if (!date) return 'Just now'
     const diff = Date.now() - new Date(date).getTime()
     const minutes = Math.floor(diff / 60000)
     const hours = Math.floor(diff / 3600000)
@@ -195,6 +230,15 @@ export default function NotificationsPage() {
               Mark All as Read
             </Button>
           )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            className="flex items-center gap-2"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </Button>
         </div>
       </div>
 
@@ -239,11 +283,12 @@ export default function NotificationsPage() {
           className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white text-gray-700 focus:ring-2 focus:ring-[#2563eb] focus:border-transparent"
         >
           <option value="all">All Types</option>
+          <option value="candidate">Candidates</option>
           <option value="application">Applications</option>
-          <option value="ai_match">AI Matches</option>
           <option value="interview">Interviews</option>
           <option value="followup">Follow-ups</option>
           <option value="status_change">Status Changes</option>
+          <option value="ai_match">AI Matches</option>
         </select>
       </div>
 
@@ -256,6 +301,9 @@ export default function NotificationsPage() {
             {filter === 'unread' 
               ? 'You have no unread notifications'
               : 'No notifications to show'}
+          </p>
+          <p className="text-xs text-gray-400 mt-2">
+            Notifications will appear when candidates are added or events occur
           </p>
         </div>
       ) : (
@@ -272,12 +320,10 @@ export default function NotificationsPage() {
                 } p-4 hover:shadow-md transition-shadow duration-200`}
               >
                 <div className="flex items-start gap-4">
-                  {/* Icon */}
                   <div className={`p-2.5 rounded-lg border ${colorClass}`}>
                     <Icon className="h-5 w-5" />
                   </div>
 
-                  {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -297,15 +343,20 @@ export default function NotificationsPage() {
                         {!notification.read && (
                           <span className="h-2 w-2 rounded-full bg-[#2563eb] animate-pulse"></span>
                         )}
-                        <Link href={notification.link}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                          >
-                            <Eye className="h-4 w-4 text-gray-400 hover:text-[#2563eb]" />
-                          </Button>
-                        </Link>
+                        {notification.link && (
+  <Link
+    href={notification.link}
+    className="h-8 w-8 p-0 inline-flex items-center justify-center rounded-md hover:bg-gray-100 transition-colors"
+    onClick={() => {
+      if (!notification.read) {
+        handleMarkAsRead(notification.id)
+      }
+    }}
+  >
+    <Eye className="h-4 w-4 text-gray-400 hover:text-[#2563eb]" />
+  </Link>
+)}
+                        
                         {!notification.read && (
                           <Button
                             variant="ghost"

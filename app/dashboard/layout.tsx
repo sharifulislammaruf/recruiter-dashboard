@@ -24,6 +24,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { createClient } from '@/lib/supabase/client'
 
 const menuItems = [
   { name: 'Dashboard', icon: LayoutDashboard, path: '/dashboard' },
@@ -45,8 +46,50 @@ export default function DashboardLayout({
   const { user, loading, signOut } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
+  const supabase = createClient()
   const [isSidebarOpen, setIsSidebarOpen] = useState(true)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  // Fetch unread count
+  useEffect(() => {
+    const fetchUnreadCount = async () => {
+      if (!user) return
+      
+      const { count, error } = await supabase
+        .from('notifications')
+        .select('*', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .eq('read', false)
+
+      if (!error) {
+        setUnreadCount(count || 0)
+      }
+    }
+
+    fetchUnreadCount()
+
+    // Subscribe to real-time changes
+    const subscription = supabase
+      .channel('notifications-count')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'notifications',
+          filter: `user_id=eq.${user?.id}`,
+        },
+        () => {
+          fetchUnreadCount()
+        }
+      )
+      .subscribe()
+
+    return () => {
+      subscription.unsubscribe()
+    }
+  }, [user])
 
   useEffect(() => {
     if (!loading && !user) {
@@ -153,7 +196,14 @@ export default function DashboardLayout({
                     : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
                   }`}
               >
-                <item.icon className={`h-5 w-5 flex-shrink-0 ${active ? 'text-white' : 'text-gray-500 group-hover:text-gray-900'}`} />
+                <div className="relative">
+                  <item.icon className={`h-5 w-5 flex-shrink-0 ${active ? 'text-white' : 'text-gray-500 group-hover:text-gray-900'}`} />
+                  {item.name === 'Notifications' && unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-2 h-4 w-4 bg-red-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </div>
                 {isSidebarOpen && (
                   <span className="text-sm font-medium">{item.name}</span>
                 )}

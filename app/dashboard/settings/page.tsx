@@ -48,11 +48,11 @@ export default function SettingsPage() {
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  // Profile state
+  // 👈 UPDATED: Profile state with default values
   const [profile, setProfile] = useState<UserProfile>({
     id: '',
     user_id: '',
-    full_name: '',
+    full_name: user?.user_metadata?.username || user?.email?.split('@')[0] || '',
     phone: '',
     company: '',
     location: '',
@@ -71,7 +71,7 @@ export default function SettingsPage() {
     confirm: '',
   })
 
-  // Fetch user profile on load
+  // 👈 UPDATED: Fetch user profile with default values
   useEffect(() => {
     fetchUserProfile()
   }, [user])
@@ -82,7 +82,6 @@ export default function SettingsPage() {
     try {
       setLoading(true)
       
-      // Try to get existing profile
       const { data, error } = await supabase
         .from('user_profiles')
         .select('*')
@@ -93,12 +92,16 @@ export default function SettingsPage() {
 
       if (data) {
         // Profile exists - use it
-        setProfile(data)
+        setProfile({
+          ...data,
+          full_name: data.full_name || user?.user_metadata?.username || user?.email?.split('@')[0] || 'User',
+        })
       } else {
-        // No profile yet - create one with user data
-        const newProfile = {
-          user_id: user.id,
-          full_name: user.user_metadata?.username || user.email?.split('@')[0] || '',
+        // 👈 DEFAULT VALUES if no profile exists
+        setProfile({
+          id: '',
+          user_id: user.id || '',
+          full_name: user?.user_metadata?.username || user?.email?.split('@')[0] || 'User',
           phone: '',
           company: '',
           location: '',
@@ -108,19 +111,7 @@ export default function SettingsPage() {
           interview_reminders: true,
           followup_reminders: true,
           system_alerts: false,
-        }
-
-        const { data: inserted, error: insertError } = await supabase
-          .from('user_profiles')
-          .insert([newProfile])
-          .select()
-          .single()
-
-        if (insertError) throw insertError
-
-        if (inserted) {
-          setProfile(inserted)
-        }
+        })
       }
     } catch (error) {
       console.error('Error fetching profile:', error)
@@ -137,17 +128,50 @@ export default function SettingsPage() {
     setErrorMessage('')
 
     try {
-      const { error } = await supabase
+      // Check if profile exists
+      const { data: existing } = await supabase
         .from('user_profiles')
-        .update({
-          full_name: profile.full_name,
-          phone: profile.phone,
-          company: profile.company,
-          location: profile.location,
-          timezone: profile.timezone,
-          updated_at: new Date().toISOString(),
-        })
+        .select('id')
         .eq('user_id', user?.id)
+        .maybeSingle()
+
+      let error
+
+      if (existing) {
+        // Update existing profile
+        const { error: updateError } = await supabase
+          .from('user_profiles')
+          .update({
+            full_name: profile.full_name,
+            phone: profile.phone,
+            company: profile.company,
+            location: profile.location,
+            timezone: profile.timezone,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', user?.id)
+
+        error = updateError
+      } else {
+        // Insert new profile
+        const { error: insertError } = await supabase
+          .from('user_profiles')
+          .insert({
+            user_id: user?.id,
+            full_name: profile.full_name,
+            phone: profile.phone,
+            company: profile.company,
+            location: profile.location,
+            timezone: profile.timezone,
+            email_notifications: profile.email_notifications,
+            application_alerts: profile.application_alerts,
+            interview_reminders: profile.interview_reminders,
+            followup_reminders: profile.followup_reminders,
+            system_alerts: profile.system_alerts,
+          })
+
+        error = insertError
+      }
 
       if (error) throw error
 
@@ -201,17 +225,48 @@ export default function SettingsPage() {
     setErrorMessage('')
 
     try {
-      const { error } = await supabase
+      // Check if profile exists
+      const { data: existing } = await supabase
         .from('user_profiles')
-        .update({
-          email_notifications: profile.email_notifications,
-          application_alerts: profile.application_alerts,
-          interview_reminders: profile.interview_reminders,
-          followup_reminders: profile.followup_reminders,
-          system_alerts: profile.system_alerts,
-          updated_at: new Date().toISOString(),
-        })
+        .select('id')
         .eq('user_id', user?.id)
+        .maybeSingle()
+
+      let error
+
+      if (existing) {
+        const { error: updateError } = await supabase
+          .from('user_profiles')
+          .update({
+            email_notifications: profile.email_notifications,
+            application_alerts: profile.application_alerts,
+            interview_reminders: profile.interview_reminders,
+            followup_reminders: profile.followup_reminders,
+            system_alerts: profile.system_alerts,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('user_id', user?.id)
+
+        error = updateError
+      } else {
+        const { error: insertError } = await supabase
+          .from('user_profiles')
+          .insert({
+            user_id: user?.id,
+            full_name: profile.full_name,
+            phone: profile.phone,
+            company: profile.company,
+            location: profile.location,
+            timezone: profile.timezone,
+            email_notifications: profile.email_notifications,
+            application_alerts: profile.application_alerts,
+            interview_reminders: profile.interview_reminders,
+            followup_reminders: profile.followup_reminders,
+            system_alerts: profile.system_alerts,
+          })
+
+        error = insertError
+      }
 
       if (error) throw error
 
@@ -349,7 +404,7 @@ export default function SettingsPage() {
                     value={profile.location}
                     onChange={(e) => setProfile({ ...profile, location: e.target.value })}
                     className="w-full px-4 py-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-[#2563eb] focus:border-transparent transition-all bg-gray-50/50 text-gray-900"
-                    placeholder="City, Country"
+                    placeholder="City, State"
                   />
                 </div>
                 <div>
@@ -560,10 +615,10 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      {/* Footer */}
+      {/* Footer - Updated without tech stack */}
       <div className="text-center text-xs text-gray-400 mt-8">
         <p>© {new Date().getFullYear()} Healthcare Staffing. All rights reserved.</p>
-        <p className="mt-1">Version 1.0.0 • Built with Next.js + Supabase</p>
+        <p className="mt-1">Version 1.0.0</p>
       </div>
     </div>
   )

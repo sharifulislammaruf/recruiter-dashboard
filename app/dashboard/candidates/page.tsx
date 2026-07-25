@@ -239,13 +239,14 @@ const handleViewCV = (candidate: Candidate) => {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <span className="text-xs text-gray-400 bg-gray-100 px-3 py-1.5 rounded-lg">
-            📋 Candidates from Tally Forms
-          </span>
-          <Button className="flex items-center gap-2" variant="outline">
-            <Plus className="h-4 w-4" />
-            Add Manually
-          </Button>
+          <span className="text-xs text-blue-600 bg-blue-50 px-3 py-1.5 rounded-lg flex items-center gap-1">
+  <span className="inline-block w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse"></span>
+  Auto-synced Candidates
+</span>
+<Button className="flex items-center gap-2" variant="outline">
+  <Plus className="h-4 w-4" />
+  Add Candidate
+</Button>
         </div>
       </div>
 

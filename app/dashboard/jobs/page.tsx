@@ -145,10 +145,18 @@ export default function JobsPage() {
     fetchJobs()
   }
 
-  const getStatusColor = (status: string) => {
-    return status === 'open'
-      ? 'bg-green-100 text-green-700 border-green-200'
-      : 'bg-gray-100 text-gray-700 border-gray-200'
+  // 👈 ADDED: Consistent status label function
+  const getStatusLabel = (status: string) => {
+    switch (status?.toLowerCase()) {
+      case 'open':
+      case 'active':
+        return { label: 'Open', color: 'bg-green-100 text-green-700 border-green-200' }
+      case 'closed':
+      case 'inactive':
+        return { label: 'Closed', color: 'bg-gray-100 text-gray-700 border-gray-200' }
+      default:
+        return { label: status || 'Unknown', color: 'bg-gray-100 text-gray-700 border-gray-200' }
+    }
   }
 
   const formatDate = (date: string) => {
@@ -249,88 +257,94 @@ export default function JobsPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredJobs.map((job) => (
-            <div
-              key={job.id}
-              className="bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md transition-shadow duration-200"
-            >
-              <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-semibold text-gray-900 truncate">
-                      {job.job_title}
-                    </h3>
-                    <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusColor(job.status)}`}>
-                      {job.status}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-gray-600">
-                    <span className="flex items-center gap-1.5">
-                      <Building2 className="h-3.5 w-3.5" />
-                      {job.company_name}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5" />
-                      {job.city}, {job.state}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <Briefcase className="h-3.5 w-3.5" />
-                      {job.employment_type} • {job.shift_type}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <Clock className="h-3.5 w-3.5" />
-                      Posted {formatDate(job.created_at)}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {job.required_skills?.slice(0, 3).map((skill, index) => (
-                      <span
-                        key={index}
-                        className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md text-xs"
-                      >
-                        {skill}
+          {filteredJobs.map((job) => {
+            // 👈 USE THE STATUS LABEL FUNCTION
+            const statusInfo = getStatusLabel(job.status)
+            
+            return (
+              <div
+                key={job.id}
+                className="bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md transition-shadow duration-200"
+              >
+                <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="text-lg font-semibold text-gray-900 truncate">
+                        {job.job_title}
+                      </h3>
+                      {/* 👈 UPDATED STATUS DISPLAY */}
+                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-medium border ${statusInfo.color}`}>
+                        {statusInfo.label}
                       </span>
-                    ))}
-                    {job.required_skills?.length > 3 && (
-                      <span className="px-2 py-0.5 bg-gray-50 text-gray-600 rounded-md text-xs">
-                        +{job.required_skills.length - 3} more
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-sm text-gray-600">
+                      <span className="flex items-center gap-1.5">
+                        <Building2 className="h-3.5 w-3.5" />
+                        {job.company_name}
                       </span>
-                    )}
+                      <span className="flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5" />
+                        {job.city}, {job.state}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Briefcase className="h-3.5 w-3.5" />
+                        {job.employment_type} • {job.shift_type}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5" />
+                        Posted {formatDate(job.created_at)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {job.required_skills?.slice(0, 3).map((skill, index) => (
+                        <span
+                          key={index}
+                          className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md text-xs"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                      {job.required_skills?.length > 3 && (
+                        <span className="px-2 py-0.5 bg-gray-50 text-gray-600 rounded-md text-xs">
+                          +{job.required_skills.length - 3} more
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 text-sm text-gray-600">
+                      <span className="font-medium">Salary:</span> {formatSalary(job.salary_min, job.salary_max)}
+                      <span className="mx-2">•</span>
+                      <span className="font-medium">Experience:</span> {job.experience_required || 0} years
+                      <span className="mx-2">•</span>
+                      <span className="font-medium">Openings:</span> {job.open_positions || 1}
+                    </div>
                   </div>
-                  <div className="mt-2 text-sm text-gray-600">
-                    <span className="font-medium">Salary:</span> {formatSalary(job.salary_min, job.salary_max)}
-                    <span className="mx-2">•</span>
-                    <span className="font-medium">Experience:</span> {job.experience_required || 0} years
-                    <span className="mx-2">•</span>
-                    <span className="font-medium">Openings:</span> {job.open_positions || 1}
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 flex-shrink-0">
-                  <Link href={`/dashboard/jobs/${job.id}`}>
-                    <Button variant="outline" size="sm" className="h-9 px-3">
-                      <Eye className="h-4 w-4" />
+                  <div className="flex items-center gap-2 flex-shrink-0">
+                    <Link href={`/dashboard/jobs/${job.id}`}>
+                      <Button variant="outline" size="sm" className="h-9 px-3">
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-3"
+                      onClick={() => handleEditJob(job)}
+                    >
+                      <Edit className="h-4 w-4" />
                     </Button>
-                  </Link>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 px-3"
-                    onClick={() => handleEditJob(job)}
-                  >
-                    <Edit className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 px-3 text-red-500 hover:text-red-600 hover:bg-red-50 border-red-200"
-                    onClick={() => handleDelete(job.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-3 text-red-500 hover:text-red-600 hover:bg-red-50 border-red-200"
+                      onClick={() => handleDelete(job.id)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

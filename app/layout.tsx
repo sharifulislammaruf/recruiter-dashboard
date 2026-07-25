@@ -2,6 +2,8 @@ import type { Metadata } from 'next'
 import { Inter } from 'next/font/google'
 import './globals.css'
 import { AuthProvider } from '@/contexts/AuthContext'
+import { AIProvider } from '@/contexts/AIContext'
+import { AIAssistant } from '@/components/AIAssistant'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -19,7 +21,10 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body className={inter.className} suppressHydrationWarning>
         <AuthProvider>
-          {children}
+          <AIProvider>
+            {children}
+            <AIAssistant />
+          </AIProvider>
         </AuthProvider>
       </body>
     </html>

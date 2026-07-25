@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { generateMatchReason } from '@/lib/ai-helpers'
 import { useAuth } from '@/contexts/AuthContext'
 import { createClient } from '@/lib/supabase/client'
 import Link from 'next/link'
@@ -20,6 +21,7 @@ import {
   TrendingUp,
   Eye,
 } from 'lucide-react'
+import { Button } from '@/components/ui/Button'
 
 interface DashboardStats {
   totalJobs: number
@@ -29,6 +31,7 @@ interface DashboardStats {
   review: number
   rejected: number
   placed: number
+  matched: number
   healthScore: number
   pendingFollowups: number
   upcomingInterviews: number
@@ -67,6 +70,7 @@ export default function DashboardPage() {
     review: 0,
     rejected: 0,
     placed: 0,
+    matched: 0,
     healthScore: 100,
     pendingFollowups: 0,
     upcomingInterviews: 0,
@@ -91,6 +95,7 @@ export default function DashboardPage() {
         { data: followupsData, count: followupsCount },
         { data: interviewsData, count: interviewsCount },
         { data: highMatchData, count: highMatchCount },
+        { data: matchedData, count: matchedCount },
       ] = await Promise.all([
         supabase.from('recruitment_overview').select('*').maybeSingle(),
         supabase.from('recruiter_operations').select('*').maybeSingle(),
@@ -105,8 +110,20 @@ export default function DashboardPage() {
             matched_at,
             strengths,
             gaps,
-            candidates!inner (full_name),
-            jobs!inner (job_title)
+            candidates!inner (
+              full_name,
+              skills,
+              years_experience,
+              license_type,
+              specialty
+            ),
+            jobs!inner (
+              job_title,
+              required_skills,
+              experience_required,
+              license_required,
+              specialty
+            )
           `)
           .order('matched_at', { ascending: false })
           .limit(5),
@@ -122,6 +139,10 @@ export default function DashboardPage() {
           .from('applications')
           .select('*', { count: 'exact', head: true })
           .gte('ai_score', 85),
+        supabase
+          .from('applications')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'matched'),
       ])
 
       setStats({
@@ -132,23 +153,43 @@ export default function DashboardPage() {
         review: overviewData?.review || 0,
         rejected: overviewData?.rejected || 0,
         placed: overviewData?.placed || 0,
+        matched: matchedCount || 0,
         healthScore: healthData?.health_score || 100,
         pendingFollowups: followupsCount || 0,
         upcomingInterviews: interviewsCount || 0,
         highMatchCount: highMatchCount || 0,
       })
 
-      const apps = (recentAppsData || []).map((app: any) => ({
-        id: app.id,
-        candidate_name: app.candidates?.full_name || 'Unknown',
-        job_title: app.jobs?.job_title || 'Unknown',
-        ai_score: app.ai_score || 0,
-        match_reason: app.match_score ? `Match score: ${app.match_score}%` : 'AI analysis available',
-        status: app.status || 'pending',
-        applied_date: app.matched_at ? new Date(app.matched_at).toLocaleDateString() : 'N/A',
-        strengths: app.strengths || [],
-        gaps: app.gaps || [],
-      }))
+      const apps = (recentAppsData || []).map((app: any) => {
+        const matchData = {
+          candidate_name: app.candidates?.full_name || 'Unknown',
+          job_title: app.jobs?.job_title || 'Unknown',
+          skills: app.candidates?.skills || [],
+          experience: app.candidates?.years_experience || 0,
+          license_type: app.candidates?.license_type || '',
+          specialty: app.candidates?.specialty || '',
+          job_skills: app.jobs?.required_skills || [],
+          job_experience_required: app.jobs?.experience_required || 0,
+          job_license_required: app.jobs?.license_required || '',
+          job_specialty: app.jobs?.specialty || '',
+          ai_score: app.ai_score || 0,
+        }
+        
+        const matchReason = generateMatchReason(matchData)
+        
+        return {
+          id: app.id,
+          candidate_name: app.candidates?.full_name || 'Unknown',
+          job_title: app.jobs?.job_title || 'Unknown',
+          ai_score: app.ai_score || 0,
+          match_reason: matchReason,
+          status: app.status || 'pending',
+          applied_date: app.matched_at ? new Date(app.matched_at).toLocaleDateString() : 'N/A',
+          strengths: app.strengths || [],
+          gaps: app.gaps || [],
+        }
+      })
+      
       setRecentApplications(apps)
 
       const activityItems: ActivityItem[] = []
@@ -188,6 +229,7 @@ export default function DashboardPage() {
       case 'review': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
       case 'rejected': return 'bg-red-100 text-red-700 border-red-200'
       case 'placed': return 'bg-blue-100 text-blue-700 border-blue-200'
+      case 'matched': return 'bg-indigo-100 text-indigo-700 border-indigo-200'
       default: return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
@@ -198,6 +240,7 @@ export default function DashboardPage() {
       case 'review': return Clock
       case 'rejected': return XCircle
       case 'placed': return UserCheck
+      case 'matched': return Sparkles
       default: return Clock
     }
   }
@@ -205,7 +248,8 @@ export default function DashboardPage() {
   const getAIScoreColor = (score: number) => {
     if (score >= 85) return 'text-green-600 bg-green-50 border-green-200'
     if (score >= 70) return 'text-yellow-600 bg-yellow-50 border-yellow-200'
-    return 'text-gray-600 bg-gray-50 border-gray-200'
+    if (score > 0) return 'text-gray-600 bg-gray-50 border-gray-200'
+    return 'text-gray-400 bg-gray-50 border-gray-200'
   }
 
   if (loading) {
@@ -253,6 +297,7 @@ export default function DashboardPage() {
   const statusBreakdown = [
     { label: 'Shortlisted', count: stats.shortlisted, color: 'bg-green-500' },
     { label: 'Review', count: stats.review, color: 'bg-yellow-500' },
+    { label: 'Matched', count: stats.matched, color: 'bg-indigo-500' },
     { label: 'Rejected', count: stats.rejected, color: 'bg-red-500' },
     { label: 'Placed', count: stats.placed, color: 'bg-blue-500' },
   ]
@@ -272,9 +317,18 @@ export default function DashboardPage() {
               AI-powered insights for your healthcare staffing
             </p>
           </div>
-          <div className="bg-white/20 backdrop-blur-sm rounded-lg px-4 py-2 text-sm flex items-center gap-2">
-            <Activity className="h-4 w-4" />
-            Live Data
+          <div className="flex items-center gap-3">
+            <Button
+              onClick={() => window.dispatchEvent(new CustomEvent('open-ai-assistant'))}
+              className="bg-white/20 hover:bg-white/30 text-white border border-white/30 flex items-center gap-2"
+            >
+              <Sparkles className="h-4 w-4" />
+              AI Assistant
+            </Button>
+            <div className="bg-white/20 backdrop-blur-sm rounded-lg px-4 py-2 text-sm flex items-center gap-2">
+              <Activity className="h-4 w-4" />
+              Live Data
+            </div>
           </div>
         </div>
       </div>
@@ -320,7 +374,7 @@ export default function DashboardPage() {
             View All →
           </Link>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {statusBreakdown.map((item) => {
             const percentage = maxCount > 0 ? (item.count / maxCount) * 100 : 0
             return (
@@ -337,18 +391,23 @@ export default function DashboardPage() {
             )
           })}
         </div>
+        <div className="mt-3 text-xs text-gray-400 text-center">
+          Total: {statusBreakdown.reduce((acc, item) => acc + item.count, 0)} applications
+        </div>
       </div>
 
-      {/* AI Match Insights */}
+      {/* AI Match Insights - With View Button */}
       <div className="bg-white rounded-xl border border-gray-200 p-5">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#2563eb]" />
-            AI Match Insights
-            <span className="text-xs font-normal text-gray-500 ml-2">
-              ({stats.highMatchCount} high matches)
-            </span>
-          </h3>
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-[#2563eb]" />
+              AI Match Insights
+              <span className="text-xs font-normal text-gray-500 ml-2">
+                ({stats.highMatchCount} high matches)
+              </span>
+            </h3>
+          </div>
           <Link href="/dashboard/applications" className="text-xs text-[#2563eb] hover:text-[#1d4ed8] font-medium flex items-center gap-1">
             View All →
           </Link>
@@ -362,11 +421,11 @@ export default function DashboardPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-gray-200">
+                <tr className="bg-gray-50 border-b border-gray-200">
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">Candidate</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">Job</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">AI Score</th>
-                  <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">Match Reason</th>
+                  <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[200px]">Match Reason</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                   <th className="text-left py-3 px-3 text-xs font-medium text-gray-500 uppercase tracking-wider">Applied</th>
                 </tr>
@@ -376,34 +435,77 @@ export default function DashboardPage() {
                   const StatusIcon = getStatusIcon(app.status)
                   const statusColor = getStatusColor(app.status)
                   const scoreColor = getAIScoreColor(app.ai_score)
-                  
+                  const isPending = app.ai_score === 0 || !app.ai_score
+
                   return (
                     <tr key={app.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
-                      <td className="py-3 px-3 font-medium text-gray-900">
-                        <Link href={`/dashboard/candidates/${app.id}`} className="hover:text-[#2563eb] transition-colors">
-                          {app.candidate_name}
-                        </Link>
-                      </td>
-                      <td className="py-3 px-3 text-gray-600">
-                        <Link href={`/dashboard/jobs/${app.id}`} className="hover:text-[#2563eb] transition-colors">
-                          {app.job_title}
-                        </Link>
-                      </td>
+                      {/* Candidate - With View Button */}
                       <td className="py-3 px-3">
-                        <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border ${scoreColor}`}>
-                          <Sparkles className="h-3 w-3" />
-                          {app.ai_score}%
-                        </span>
+                        <div className="flex items-center gap-3">
+                          <Link href={`/dashboard/applications`}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 px-2.5 text-xs flex-shrink-0"
+                            >
+                              <Eye className="h-3.5 w-3.5 mr-1" />
+                              View
+                            </Button>
+                          </Link>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] flex items-center justify-center flex-shrink-0">
+                              <span className="text-white font-medium text-xs">
+                                {app.candidate_name?.charAt(0).toUpperCase() || '?'}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium text-gray-900 truncate max-w-[120px]">
+                                {app.candidate_name}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
                       </td>
-                      <td className="py-3 px-3 text-xs text-gray-500 max-w-[150px] truncate" title={app.match_reason}>
-                        {app.match_reason}
+                      {/* Job */}
+                      <td className="py-3 px-3">
+                        <p className="text-gray-900 font-medium truncate max-w-[150px]">{app.job_title}</p>
                       </td>
+                      {/* AI Score */}
+                      <td className="py-3 px-3">
+                        {!isPending ? (
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border ${scoreColor}`}>
+                            <Sparkles className="h-3 w-3" />
+                            {app.ai_score}%
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border text-gray-400 bg-gray-50 border-gray-200">
+                            <Clock className="h-3 w-3" />
+                            Pending
+                          </span>
+                        )}
+                      </td>
+                      {/* Match Reason */}
+                      <td className="py-3 px-3">
+                        <div className="relative group">
+                          <p className="text-xs text-gray-600 line-clamp-2 max-w-[200px]">
+                            {app.match_reason}
+                          </p>
+                          {app.match_reason && app.match_reason.length > 60 && (
+                            <div className="invisible group-hover:visible absolute z-50 bg-gray-900 text-white text-xs rounded-lg p-3 max-w-xs min-w-[200px] -top-2 left-0 transform -translate-y-full shadow-lg whitespace-normal">
+                              {app.match_reason}
+                              <div className="absolute -bottom-1 left-4 w-2 h-2 bg-gray-900 transform rotate-45"></div>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      {/* Status */}
                       <td className="py-3 px-3">
                         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border ${statusColor}`}>
                           <StatusIcon className="h-3 w-3" />
                           {app.status.charAt(0).toUpperCase() + app.status.slice(1)}
                         </span>
                       </td>
+                      {/* Applied */}
                       <td className="py-3 px-3 text-xs text-gray-500">{app.applied_date}</td>
                     </tr>
                   )

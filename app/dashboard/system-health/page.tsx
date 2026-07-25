@@ -128,10 +128,30 @@ export default function SystemHealthPage() {
     })
   }
 
+  // 👈 FIXED: Calculate real health score based on errors
+  const calculateHealthScore = () => {
+    const totalErrors = health?.total_errors || 0
+    const pendingRetries = health?.pending_retries || 0
+    
+    // Start with 100, deduct 5 points per error, 2 points per pending retry
+    let score = 100
+    score -= totalErrors * 5
+    score -= pendingRetries * 2
+    
+    // Cap at 0 minimum
+    return Math.max(0, Math.min(100, score))
+  }
+
   const getHealthColor = (score: number) => {
     if (score >= 80) return 'text-green-600'
     if (score >= 60) return 'text-yellow-600'
     return 'text-red-600'
+  }
+
+  const getHealthStatus = (score: number) => {
+    if (score >= 80) return { text: 'Healthy', color: 'text-green-600', bg: 'bg-green-50' }
+    if (score >= 60) return { text: 'Degraded', color: 'text-yellow-600', bg: 'bg-yellow-50' }
+    return { text: 'Critical', color: 'text-red-600', bg: 'bg-red-50' }
   }
 
   if (loading) {
@@ -145,7 +165,11 @@ export default function SystemHealthPage() {
     )
   }
 
-  const healthScore = health?.health_score || 0
+  // Calculate real health score
+  const healthScore = calculateHealthScore()
+  const healthStatus = getHealthStatus(healthScore)
+  const totalErrors = health?.total_errors || 0
+  const hasErrors = totalErrors > 0 || (recentLogs && recentLogs.length > 0)
 
   return (
     <div className="space-y-6">
@@ -171,18 +195,27 @@ export default function SystemHealthPage() {
         </Button>
       </div>
 
-      {/* Health Score Card */}
-      <div className="bg-white rounded-xl border border-gray-200 p-6">
+      {/* Health Score Card - Updated with error awareness */}
+      <div className={`rounded-xl border p-6 transition-all duration-300 ${
+        hasErrors ? 'border-yellow-300 bg-yellow-50/50' : 'border-green-200 bg-green-50/50'
+      }`}>
         <div className="flex items-center justify-between">
           <div>
             <p className="text-sm text-gray-500">System Health Score</p>
-            <p className={`text-4xl font-bold ${getHealthColor(healthScore)}`}>
-              {healthScore}%
-            </p>
+            <div className="flex items-center gap-3">
+              <p className={`text-4xl font-bold ${getHealthColor(healthScore)}`}>
+                {healthScore}%
+              </p>
+              <span className={`inline-flex px-3 py-1 rounded-full text-sm font-medium border ${healthStatus.bg} ${healthStatus.color}`}>
+                {healthStatus.text}
+              </span>
+            </div>
           </div>
           <div className="flex items-center gap-6">
             <div className="text-center">
-              <p className="text-2xl font-bold text-gray-900">{health?.total_errors || 0}</p>
+              <p className={`text-2xl font-bold ${totalErrors > 0 ? 'text-red-600' : 'text-gray-900'}`}>
+                {totalErrors}
+              </p>
               <p className="text-xs text-gray-500">Total Errors</p>
             </div>
             <div className="text-center">
@@ -211,18 +244,39 @@ export default function SystemHealthPage() {
           <span>50%</span>
           <span>100%</span>
         </div>
+
+        {/* Error Warning */}
+        {hasErrors && (
+          <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-center gap-2">
+            <AlertCircle className="h-5 w-5 text-red-500 flex-shrink-0" />
+            <p className="text-sm text-red-700">
+              {totalErrors} error{totalErrors !== 1 ? 's' : ''} detected. System is {healthStatus.text.toLowerCase()}.
+            </p>
+          </div>
+        )}
+
+        {!hasErrors && (
+          <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg flex items-center gap-2">
+            <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
+            <p className="text-sm text-green-700">All systems operational. No errors detected.</p>
+          </div>
+        )}
       </div>
 
       {/* Status Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-gray-200 p-4">
+        <div className={`bg-white rounded-xl border p-4 ${
+          totalErrors > 0 ? 'border-yellow-200' : 'border-green-200'
+        }`}>
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-green-50 rounded-lg">
-              <Shield className="h-5 w-5 text-green-600" />
+            <div className={`p-2 rounded-lg ${totalErrors > 0 ? 'bg-yellow-50' : 'bg-green-50'}`}>
+              <Shield className={`h-5 w-5 ${totalErrors > 0 ? 'text-yellow-600' : 'text-green-600'}`} />
             </div>
             <div>
               <p className="text-sm font-medium text-gray-900">All Systems</p>
-              <p className="text-xs text-green-600">Operational</p>
+              <p className={`text-xs ${totalErrors > 0 ? 'text-yellow-600' : 'text-green-600'}`}>
+                {totalErrors > 0 ? 'Degraded' : 'Operational'}
+              </p>
             </div>
           </div>
         </div>
@@ -276,7 +330,7 @@ export default function SystemHealthPage() {
                 <div key={log.id} className="px-6 py-3 hover:bg-gray-50 transition-colors">
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border ${statusColor}`}>
                           <StatusIcon className="h-3 w-3" />
                           {log.status?.toUpperCase() || 'UNKNOWN'}
@@ -286,7 +340,7 @@ export default function SystemHealthPage() {
                         <span className="text-xs text-gray-400">{log.node_name}</span>
                       </div>
                       {log.error_message && (
-                        <p className="text-sm text-gray-700 mt-1 truncate">
+                        <p className="text-sm text-gray-700 mt-1 break-all">
                           {log.error_message}
                         </p>
                       )}
@@ -324,7 +378,7 @@ export default function SystemHealthPage() {
               <div key={item.id} className="px-6 py-3 hover:bg-gray-50 transition-colors">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium border bg-yellow-50 text-yellow-700 border-yellow-200">
                         <Clock className="h-3 w-3" />
                         PENDING
@@ -334,7 +388,7 @@ export default function SystemHealthPage() {
                       <span className="text-xs text-gray-400">{item.node_name}</span>
                     </div>
                     {item.error_message && (
-                      <p className="text-sm text-gray-700 mt-1 truncate">
+                      <p className="text-sm text-gray-700 mt-1 break-all">
                         {item.error_message}
                       </p>
                     )}

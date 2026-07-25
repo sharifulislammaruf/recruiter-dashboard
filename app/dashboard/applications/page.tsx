@@ -19,12 +19,12 @@ import {
   XCircle,
   UserCheck,
   AlertCircle,
-  TrendingUp,
-  Award,
   ThumbsUp,
   ThumbsDown,
+  X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
+import { generateMatchReason } from '@/lib/ai-helpers'
 
 interface Application {
   id: number
@@ -38,16 +38,25 @@ interface Application {
   gaps: string[]
   matched_at: string
   created_at: string
+  ai_summary?: any
   candidates: {
     full_name: string
     email: string
     phone: string
     city: string
     state: string
+    skills: string[]
+    years_experience: number
+    license_type: string
+    specialty: string
   }
   jobs: {
     job_title: string
     company_name: string
+    required_skills: string[]
+    experience_required: number
+    license_required: string
+    specialty: string
   }
 }
 
@@ -64,6 +73,8 @@ export default function ApplicationsPage() {
   const [totalApplications, setTotalApplications] = useState(0)
   const [selectedApp, setSelectedApp] = useState<Application | null>(null)
   const [showDetailModal, setShowDetailModal] = useState(false)
+  const [aiSummary, setAiSummary] = useState<any>(null)
+  const [aiSummaryLoading, setAiSummaryLoading] = useState(false)
   const itemsPerPage = 10
 
   useEffect(() => {
@@ -87,11 +98,19 @@ export default function ApplicationsPage() {
             email,
             phone,
             city,
-            state
+            state,
+            skills,
+            years_experience,
+            license_type,
+            specialty
           ),
           jobs!inner (
             job_title,
-            company_name
+            company_name,
+            required_skills,
+            experience_required,
+            license_required,
+            specialty
           )
         `, { count: 'exact' })
 
@@ -140,9 +159,22 @@ export default function ApplicationsPage() {
     setFilteredApplications(filtered)
   }
 
-  const handleViewApplication = (app: Application) => {
+  const handleViewApplication = async (app: Application) => {
     setSelectedApp(app)
     setShowDetailModal(true)
+    
+    if (app.ai_summary) {
+      setAiSummary(app.ai_summary)
+    } else {
+      setAiSummary(null)
+    }
+  }
+
+  const handleCloseModal = () => {
+    setShowDetailModal(false)
+    setSelectedApp(null)
+    setAiSummary(null)
+    setAiSummaryLoading(false)
   }
 
   const handleUpdateStatus = async (id: number, newStatus: string) => {
@@ -154,7 +186,6 @@ export default function ApplicationsPage() {
 
       if (error) throw error
 
-      // Update local state
       setApplications(applications.map(app => 
         app.id === id ? { ...app, status: newStatus } : app
       ))
@@ -162,7 +193,6 @@ export default function ApplicationsPage() {
         app.id === id ? { ...app, status: newStatus } : app
       ))
 
-      // Update selected app if in modal
       if (selectedApp && selectedApp.id === id) {
         setSelectedApp({ ...selectedApp, status: newStatus })
       }
@@ -174,12 +204,54 @@ export default function ApplicationsPage() {
     }
   }
 
+  const generateAISummary = async () => {
+    if (!selectedApp) return
+    
+    setAiSummaryLoading(true)
+    
+    try {
+      const response = await fetch('/api/ai/summarize', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          applicationId: selectedApp.id,
+          candidateName: selectedApp.candidates?.full_name,
+          jobTitle: selectedApp.jobs?.job_title,
+          skills: selectedApp.candidates?.skills || [],
+          experience: selectedApp.candidates?.years_experience || 0,
+          strengths: selectedApp.strengths || [],
+          gaps: selectedApp.gaps || [],
+        }),
+      })
+      
+      const result = await response.json()
+      
+      if (result.success) {
+        setAiSummary(result.data)
+        setApplications(applications.map(app => 
+          app.id === selectedApp.id ? { ...app, ai_summary: result.data } : app
+        ))
+        setFilteredApplications(filteredApplications.map(app => 
+          app.id === selectedApp.id ? { ...app, ai_summary: result.data } : app
+        ))
+      } else {
+        alert('Failed to generate summary')
+      }
+    } catch (error) {
+      console.error('Error generating AI summary:', error)
+      alert('Error generating summary')
+    } finally {
+      setAiSummaryLoading(false)
+    }
+  }
+
   const getStatusColor = (status: string) => {
     switch (status?.toLowerCase()) {
       case 'shortlisted': return 'bg-green-100 text-green-700 border-green-200'
       case 'review': return 'bg-yellow-100 text-yellow-700 border-yellow-200'
       case 'rejected': return 'bg-red-100 text-red-700 border-red-200'
       case 'placed': return 'bg-blue-100 text-blue-700 border-blue-200'
+      case 'matched': return 'bg-indigo-100 text-indigo-700 border-indigo-200'
       default: return 'bg-gray-100 text-gray-700 border-gray-200'
     }
   }
@@ -190,14 +262,21 @@ export default function ApplicationsPage() {
       case 'review': return Clock
       case 'rejected': return XCircle
       case 'placed': return UserCheck
+      case 'matched': return Sparkles
       default: return AlertCircle
     }
+  }
+
+  const getScoreDisplay = (score: number) => {
+    if (score > 0) return `${score}%`
+    return 'Pending'
   }
 
   const getScoreColor = (score: number) => {
     if (score >= 85) return 'text-green-600 bg-green-50 border-green-200'
     if (score >= 70) return 'text-yellow-600 bg-yellow-50 border-yellow-200'
-    return 'text-gray-600 bg-gray-50 border-gray-200'
+    if (score > 0) return 'text-gray-600 bg-gray-50 border-gray-200'
+    return 'text-gray-400 bg-gray-50 border-gray-200'
   }
 
   const formatDate = (date: string) => {
@@ -206,6 +285,23 @@ export default function ApplicationsPage() {
       day: 'numeric',
       year: 'numeric',
     })
+  }
+
+  const getMatchReason = (app: Application) => {
+    const matchData = {
+      candidate_name: app.candidates?.full_name || 'Unknown',
+      job_title: app.jobs?.job_title || 'Unknown',
+      skills: app.candidates?.skills || [],
+      experience: app.candidates?.years_experience || 0,
+      license_type: app.candidates?.license_type || '',
+      specialty: app.candidates?.specialty || '',
+      job_skills: app.jobs?.required_skills || [],
+      job_experience_required: app.jobs?.experience_required || 0,
+      job_license_required: app.jobs?.license_required || '',
+      job_specialty: app.jobs?.specialty || '',
+      ai_score: app.ai_score || 0,
+    }
+    return generateMatchReason(matchData)
   }
 
   const totalPages = Math.ceil(totalApplications / itemsPerPage)
@@ -264,6 +360,7 @@ export default function ApplicationsPage() {
             <option value="review">Review</option>
             <option value="rejected">Rejected</option>
             <option value="placed">Placed</option>
+            <option value="matched">Matched</option>
           </select>
           <select
             value={scoreFilter}
@@ -305,10 +402,9 @@ export default function ApplicationsPage() {
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Candidate</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Job</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">AI Score</th>
-                  <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Match</th>
+                  <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[200px]">Match Reason</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
                   <th className="text-left py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Applied</th>
-                  <th className="text-center py-3 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -316,36 +412,67 @@ export default function ApplicationsPage() {
                   const StatusIcon = getStatusIcon(app.status)
                   const statusColor = getStatusColor(app.status)
                   const scoreColor = getScoreColor(app.ai_score || 0)
-                  
+                  const scoreDisplay = getScoreDisplay(app.ai_score || 0)
+                  const isPending = app.ai_score === 0 || !app.ai_score
+                  const matchReason = getMatchReason(app)
+
                   return (
                     <tr key={app.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                      {/* Candidate with View Button */}
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
-                          <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] flex items-center justify-center flex-shrink-0">
-                            <span className="text-white font-medium text-xs">
-                              {app.candidates?.full_name?.charAt(0).toUpperCase() || '?'}
-                            </span>
-                          </div>
-                          <div>
-                            <p className="font-medium text-gray-900">{app.candidates?.full_name || 'Unknown'}</p>
-                            <p className="text-xs text-gray-400">{app.candidates?.email || 'No email'}</p>
+                        <div className="flex items-center gap-3">
+                          <Link href={`/dashboard/applications/${app.id}`}>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-8 px-2.5 text-xs flex-shrink-0"
+                            >
+                              <Eye className="h-3.5 w-3.5 mr-1" />
+                              View
+                            </Button>
+                          </Link>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <div className="h-8 w-8 rounded-full bg-gradient-to-br from-[#2563eb] to-[#1d4ed8] flex items-center justify-center flex-shrink-0">
+                              <span className="text-white font-medium text-xs">
+                                {app.candidates?.full_name?.charAt(0).toUpperCase() || '?'}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-medium text-gray-900 truncate">{app.candidates?.full_name || 'Unknown'}</p>
+                              <p className="text-xs text-gray-400 truncate">{app.candidates?.email || 'No email'}</p>
+                            </div>
                           </div>
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <p className="text-gray-900 font-medium">{app.jobs?.job_title || 'Unknown'}</p>
-                        <p className="text-xs text-gray-400">{app.jobs?.company_name || 'Unknown'}</p>
+                        <p className="text-gray-900 font-medium truncate max-w-[150px]">{app.jobs?.job_title || 'Unknown'}</p>
+                        <p className="text-xs text-gray-400 truncate max-w-[150px]">{app.jobs?.company_name || 'Unknown'}</p>
                       </td>
                       <td className="py-3 px-4">
-                        <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border ${scoreColor}`}>
-                          <Sparkles className="h-3 w-3" />
-                          {app.ai_score || 0}%
-                        </span>
+                        {!isPending ? (
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border ${scoreColor}`}>
+                            <Sparkles className="h-3 w-3" />
+                            {scoreDisplay}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium border text-gray-400 bg-gray-50 border-gray-200">
+                            <Clock className="h-3 w-3" />
+                            Pending
+                          </span>
+                        )}
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-xs text-gray-600">
-                          {app.match_score ? `${app.match_score}%` : 'N/A'}
-                        </span>
+                        <div className="relative group">
+                          <p className="text-xs text-gray-600 line-clamp-2 max-w-[200px]">
+                            {matchReason}
+                          </p>
+                          {matchReason && matchReason.length > 50 && (
+                            <div className="invisible group-hover:visible absolute z-50 bg-gray-900 text-white text-xs rounded-lg p-3 max-w-xs min-w-[200px] -top-2 left-0 transform -translate-y-full shadow-lg whitespace-normal">
+                              {matchReason}
+                              <div className="absolute -bottom-1 left-4 w-2 h-2 bg-gray-900 transform rotate-45"></div>
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium border ${statusColor}`}>
@@ -355,28 +482,6 @@ export default function ApplicationsPage() {
                       </td>
                       <td className="py-3 px-4 text-xs text-gray-400">
                         {formatDate(app.created_at)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="flex items-center justify-center gap-1">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                            onClick={() => handleViewApplication(app)}
-                          >
-                            <Eye className="h-4 w-4 text-gray-500" />
-                          </Button>
-                          <select
-                            value={app.status}
-                            onChange={(e) => handleUpdateStatus(app.id, e.target.value)}
-                            className="px-2 py-1 text-xs border border-gray-200 rounded-lg bg-white text-gray-700 focus:ring-1 focus:ring-[#2563eb] focus:border-transparent"
-                          >
-                            <option value="review">Review</option>
-                            <option value="shortlisted">Shortlist</option>
-                            <option value="rejected">Reject</option>
-                            <option value="placed">Place</option>
-                          </select>
-                        </div>
                       </td>
                     </tr>
                   )
@@ -436,10 +541,10 @@ export default function ApplicationsPage() {
                 </div>
               </div>
               <button
-                onClick={() => setShowDetailModal(false)}
+                onClick={handleCloseModal}
                 className="p-1 hover:bg-gray-100 rounded-lg transition-colors"
               >
-                <span className="text-gray-500">✕</span>
+                <X className="h-5 w-5 text-gray-500" />
               </button>
             </div>
 
@@ -450,13 +555,87 @@ export default function ApplicationsPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-sm font-semibold text-gray-700">AI Match Score</h4>
-                    <p className="text-3xl font-bold text-[#2563eb]">{selectedApp.ai_score || 0}%</p>
+                    <p className="text-3xl font-bold text-[#2563eb]">
+                      {selectedApp.ai_score > 0 ? `${selectedApp.ai_score}%` : 'Pending'}
+                    </p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm text-gray-600">Vector Score: {selectedApp.vector_score || 0}%</p>
                     <p className="text-sm text-gray-600">Match Score: {selectedApp.match_score || 0}%</p>
                   </div>
                 </div>
+                <div className="mt-3 pt-3 border-t border-blue-100">
+                  <p className="text-xs text-gray-500">Match Analysis</p>
+                  <p className="text-sm text-gray-700 mt-1">{getMatchReason(selectedApp)}</p>
+                </div>
+              </div>
+
+              {/* AI Summary Section */}
+              <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-4 border border-indigo-100">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
+                    <Sparkles className="h-4 w-4 text-indigo-600" />
+                    AI Summary
+                  </h4>
+                  <button
+                    onClick={generateAISummary}
+                    disabled={aiSummaryLoading}
+                    className="px-3 py-1 text-xs bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors disabled:opacity-50"
+                  >
+                    {aiSummaryLoading ? 'Generating...' : (aiSummary ? 'Regenerate' : 'Generate Summary')}
+                  </button>
+                </div>
+                
+                {aiSummary ? (
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <p className="text-xs font-medium text-gray-500">Strengths</p>
+                      <ul className="mt-1 space-y-1">
+                        {aiSummary.strengths?.map((item: string, i: number) => (
+                          <li key={i} className="text-sm text-gray-700 flex items-start gap-2">
+                            <span className="text-green-500">•</span> {item}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    {aiSummary.gaps && aiSummary.gaps.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500">Gaps</p>
+                        <ul className="mt-1 space-y-1">
+                          {aiSummary.gaps.map((item: string, i: number) => (
+                            <li key={i} className="text-sm text-gray-700 flex items-start gap-2">
+                              <span className="text-orange-500">•</span> {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between pt-2 border-t border-indigo-100">
+                      <span className="text-xs font-medium text-gray-500">Recommendation</span>
+                      <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                        aiSummary.recommendation === 'Shortlist' ? 'bg-green-100 text-green-700' :
+                        aiSummary.recommendation === 'Review' ? 'bg-yellow-100 text-yellow-700' :
+                        'bg-red-100 text-red-700'
+                      }`}>
+                        {aiSummary.recommendation || 'N/A'}
+                      </span>
+                    </div>
+                    {aiSummary.questions && aiSummary.questions.length > 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-gray-500">Interview Questions</p>
+                        <ul className="mt-1 space-y-1">
+                          {aiSummary.questions.map((q: string, i: number) => (
+                            <li key={i} className="text-sm text-gray-700 flex items-start gap-2">
+                              <span className="text-purple-500">{i+1}.</span> {q}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-400 mt-2">Click "Generate Summary" for AI insights</p>
+                )}
               </div>
 
               {/* Strengths & Gaps */}
@@ -530,9 +709,10 @@ export default function ApplicationsPage() {
                   <option value="shortlisted">Shortlist</option>
                   <option value="rejected">Reject</option>
                   <option value="placed">Place</option>
+                  <option value="matched">Matched</option>
                 </select>
               </div>
-              <Button variant="outline" onClick={() => setShowDetailModal(false)}>
+              <Button variant="outline" onClick={handleCloseModal}>
                 Close
               </Button>
             </div>
